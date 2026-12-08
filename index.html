@@ -714,11 +714,51 @@
                     pieces</button>
             </div>
         </div>
-        <div class="border-t border-white/5 p-4 sm:p-6 bg-surface-900/80">
-            <div class="flex justify-between items-center mb-4 sm:mb-6">
-                <span class="text-text-muted font-medium text-sm uppercase tracking-widest">Subtotal</span>
-                <span id="cart-total" class="text-xl sm:text-2xl font-serif font-medium text-text-main">₹0.00</span>
+        <div class="border-t border-white/5 p-4 sm:p-6 bg-surface-900/80 space-y-4">
+            
+            <!-- 🌟 FREE DELIVERY BANNER (Shown when subtotal > ₹999) -->
+            <div id="cart-free-shipping-msg" class="hidden bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center gap-2.5 text-xs text-emerald-400 font-medium">
+                <i class="fa-solid fa-truck-fast text-sm"></i>
+                <span>Yay! You unlocked <strong class="text-white">FREE Speed Post Delivery</strong>.</span>
             </div>
+
+            <!-- 🌟 SPEED POST ESTIMATOR CARD (Shown when subtotal <= ₹999) -->
+            <div id="cart-shipping-estimator" class="hidden bg-white/[0.03] border border-white/10 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex justify-between items-center text-[11px]">
+                    <span class="font-semibold text-brand-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fa-solid fa-box"></i> Speed Post Estimate
+                    </span>
+                    <span class="text-text-muted text-[10px]">From Surat (395007)</span>
+                </div>
+                <p id="free-shipping-nudge" class="text-[11px] text-text-muted"></p>
+                <div class="flex gap-2">
+                    <input type="text" id="cart-pincode-input" maxlength="6" placeholder="Enter 6-digit PIN code"
+                        oninput="this.value = this.value.replace(/[^0-9]/g, ''); if(this.value.length === 6) checkCartPincode();"
+                        class="flex-1 px-3 py-2 rounded-lg text-xs font-medium tracking-wider">
+                    <button type="button" onclick="checkCartPincode()"
+                        class="px-3.5 py-2 bg-white/10 hover:bg-brand-500 hover:text-surface-900 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer">
+                        Check
+                    </button>
+                </div>
+                <div id="cart-shipping-result" class="text-[11px] text-text-muted hidden"></div>
+            </div>
+
+            <!-- Price Breakdown -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between items-center text-xs text-text-muted">
+                    <span>Items Subtotal</span>
+                    <span id="cart-subtotal-only">₹0.00</span>
+                </div>
+                <div class="flex justify-between items-center text-xs text-text-muted">
+                    <span>Delivery (India Post Speed Post)</span>
+                    <span id="cart-shipping-display" class="font-semibold text-white">Enter PIN</span>
+                </div>
+                <div class="flex justify-between items-center pt-2 border-t border-white/5">
+                    <span class="text-text-muted font-medium text-sm uppercase tracking-widest">Total</span>
+                    <span id="cart-total" class="text-xl sm:text-2xl font-serif font-medium text-text-main">₹0.00</span>
+                </div>
+            </div>
+
             <button id="checkout-btn" onclick="checkout()"
                 class="w-full bg-brand-500 text-surface-900 py-3.5 sm:py-4 rounded-xl font-bold text-sm sm:text-base hover:bg-brand-400 transition-all shadow-[0_0_20px_rgba(255,77,109,0.3)] flex justify-center items-center gap-2">
                 Checkout Securely <i class="fa-solid fa-arrow-right"></i>
@@ -960,6 +1000,12 @@
                         class="w-full p-2.5 sm:p-3 rounded-lg text-sm" /></div>
                 <div><input type="email" id="cust-email" required placeholder="Email"
                         class="w-full p-2.5 sm:p-3 rounded-lg text-sm" /></div>
+                <div>
+                    <input type="text" id="cust-pincode" required maxlength="6" pattern="[1-9][0-9]{5}"
+                        placeholder="Delivery PIN Code (6 digits)"
+                        oninput="this.value = this.value.replace(/[^0-9]/g, '');"
+                        class="w-full p-2.5 sm:p-3 rounded-lg text-sm" />
+                </div>
                 <div><textarea id="cust-address" required placeholder="Full Address" rows="3"
                         class="w-full p-2.5 sm:p-3 rounded-lg text-sm resize-none"></textarea></div>
                 <button type="submit"
@@ -1140,6 +1186,69 @@
         let activeProductAddons = [];
         let currentModalCalculatedBasePrice = 0;
         let currentProductModalQuantity = 1;
+
+        const FREE_SHIPPING_THRESHOLD = 999; // Free delivery strictly above ₹999
+        let currentDeliveryCharge = 0;
+        let currentShippingZoneLabel = '';
+        let verifiedPincode = '';
+
+        function estimateSpeedPostCharge(pincode) {
+            const pin = (pincode || '').trim();
+            if (!/^[1-9][0-9]{5}$/.test(pin)) return null;
+
+            const prefix2 = pin.slice(0, 2);
+            const prefix3 = pin.slice(0, 3);
+
+            // 1. Local Surat (Origin: 395007)
+            if (prefix3 === '395') {
+                return { charge: 30, zone: 'Local (Surat) • 1–2 days' };
+            }
+            // 2. Gujarat & Nearby Maharashtra
+            if (['36', '37', '38', '39', '40', '41', '42'].includes(prefix2)) {
+                return { charge: 75, zone: 'Gujarat / West Zone • 2–4 days' };
+            }
+            // 3. Far Zones (J&K, Ladakh, Kerala, Northeast, Islands)
+            if (['18', '19', '68', '69', '78', '79'].includes(prefix2) || prefix3 === '744') {
+                return { charge: 95, zone: 'Extended Pan-India • 4–7 days' };
+            }
+            // 4. Standard Pan-India
+            return { charge: 85, zone: 'Pan-India Speed Post • 3–5 days' };
+        }
+
+        function checkCartPincode() {
+            const pinInput = document.getElementById('cart-pincode-input');
+            const resultEl = document.getElementById('cart-shipping-result');
+            const pin = pinInput ? pinInput.value.trim() : '';
+            const estimate = estimateSpeedPostCharge(pin);
+
+            if (!estimate) {
+                currentDeliveryCharge = 0;
+                verifiedPincode = '';
+                if (resultEl) {
+                    resultEl.innerHTML = `<span class="text-red-400">Please enter a valid 6-digit Indian PIN code.</span>`;
+                    resultEl.classList.remove('hidden');
+                }
+            } else {
+                currentDeliveryCharge = estimate.charge;
+                currentShippingZoneLabel = estimate.zone;
+                verifiedPincode = pin;
+                // Auto-fill the checkout modal's PIN field too
+                const checkoutPin = document.getElementById('cust-pincode');
+                if (checkoutPin) checkoutPin.value = pin;
+
+                if (resultEl) {
+                    resultEl.innerHTML = `<span class="text-emerald-400 font-medium"><i class="fa-solid fa-check-circle mr-1"></i> ₹${estimate.charge}</span> <span class="text-text-muted">(${estimate.zone})</span>`;
+                    resultEl.classList.remove('hidden');
+                }
+            }
+            updateCartUI();
+        }
+
+        function calculateGrandTotal() {
+            const subtotal = calculateCartTotal();
+            if (subtotal === 0) return 0;
+            return subtotal > FREE_SHIPPING_THRESHOLD ? subtotal : subtotal + currentDeliveryCharge;
+        }
 
         const productGrid = document.getElementById('product-grid');
         const filterBtns = document.querySelectorAll('.filter-btn');
@@ -1855,7 +1964,40 @@
                     </div>`; cartItemsContainer.appendChild(row);
                 });
             }
-            if (cartTotalEl) cartTotalEl.textContent = `₹${calculateCartTotal().toFixed(2)}`;
+            const subtotal = calculateCartTotal();
+            const isFreeShipping = subtotal > FREE_SHIPPING_THRESHOLD;
+
+            const freeMsg = document.getElementById('cart-free-shipping-msg');
+            const estimatorCard = document.getElementById('cart-shipping-estimator');
+            const nudgeEl = document.getElementById('free-shipping-nudge');
+            const subtotalOnlyEl = document.getElementById('cart-subtotal-only');
+            const shippingDisplayEl = document.getElementById('cart-shipping-display');
+
+            if (subtotalOnlyEl) subtotalOnlyEl.textContent = `₹${subtotal.toFixed(2)}`;
+
+            if (cart.length === 0) {
+                if (freeMsg) freeMsg.classList.add('hidden');
+                if (estimatorCard) estimatorCard.classList.add('hidden');
+                if (shippingDisplayEl) shippingDisplayEl.textContent = '₹0.00';
+            } else if (isFreeShipping) {
+                if (freeMsg) freeMsg.classList.remove('hidden');
+                if (estimatorCard) estimatorCard.classList.add('hidden');
+                if (shippingDisplayEl) {
+                    shippingDisplayEl.textContent = 'FREE';
+                    shippingDisplayEl.className = 'font-bold text-emerald-400';
+                }
+            } else {
+                if (freeMsg) freeMsg.classList.add('hidden');
+                if (estimatorCard) estimatorCard.classList.remove('hidden');
+                const remaining = (FREE_SHIPPING_THRESHOLD + 1) - subtotal;
+                if (nudgeEl) nudgeEl.innerHTML = `Add <strong class="text-white">₹${remaining.toFixed(0)}</strong> more for <strong class="text-emerald-400">FREE</strong> delivery!`;
+                if (shippingDisplayEl) {
+                    shippingDisplayEl.textContent = verifiedPincode ? `₹${currentDeliveryCharge.toFixed(2)}` : 'Enter PIN';
+                    shippingDisplayEl.className = 'font-semibold text-white';
+                }
+            }
+
+            if (cartTotalEl) cartTotalEl.textContent = `₹${calculateGrandTotal().toFixed(2)}`;
             persistCart();
         }
 
@@ -1875,6 +2017,35 @@
             const name = document.getElementById('cust-name').value.trim();
             const email = document.getElementById('cust-email').value.trim();
             const phone = document.getElementById('cust-phone').value.trim();
+            const pincode = document.getElementById('cust-pincode').value.trim();
+          const subtotal = calculateCartTotal();
+
+          if (subtotal <= FREE_SHIPPING_THRESHOLD) {
+              const estimate = estimateSpeedPostCharge(pincode);
+              if (!estimate) {
+                  showToast('Please enter a valid 6-digit delivery PIN code.');
+                  return;
+              }
+              currentDeliveryCharge = estimate.charge;
+              verifiedPincode = pincode;
+          } else {
+              currentDeliveryCharge = 0;
+          }
+
+          const grandTotal = calculateGrandTotal();
+          document.getElementById('payment-total-amount').textContent = '₹' + grandTotal.toFixed(2);
+
+          const shippingTag = document.getElementById('payment-shipping-tag');
+          if (shippingTag) {
+              if (subtotal > FREE_SHIPPING_THRESHOLD) {
+                  shippingTag.innerHTML = `<i class="fa-solid fa-tag"></i> Includes FREE Speed Post Delivery`;
+                  shippingTag.className = 'text-xs font-semibold text-emerald-400 mt-1 mb-2';
+              } else {
+                  shippingTag.innerHTML = `<i class="fa-solid fa-box"></i> Includes ₹${currentDeliveryCharge} Speed Post Delivery (PIN: ${pincode})`;
+                  shippingTag.className = 'text-xs font-semibold text-brand-400 mt-1 mb-2';
+              }
+              shippingTag.classList.remove('hidden');
+          }
             const address = document.getElementById('cust-address').value.trim();
 
             if (!name || !email || !phone || !address) {
@@ -1882,13 +2053,13 @@
                 return;
             }
 
-            document.getElementById('payment-total-amount').textContent = '₹' + calculateCartTotal().toFixed(2);
+            document.getElementById('payment-total-amount').textContent = '₹' + calculateGrandTotal().toFixed(2);
 
             // 🌟 ADD THIS: Reveal free delivery tag on checkout if enabled
-            const shippingTag = document.getElementById('payment-shipping-tag');
-            if (shippingTag) {
-                shippingTag.classList.toggle('hidden', !SHOP_CONFIG.freeShipping);
-            }
+            //const shippingTag = document.getElementById('payment-shipping-tag');
+            //if (shippingTag) {
+               // shippingTag.classList.toggle('hidden', !SHOP_CONFIG.freeShipping);
+           // }
 
             closeCheckoutForm();
             setTimeout(() => openModal(modals.payment), 400);
@@ -1898,7 +2069,7 @@
         function initiateRazorpayPayment() {
             const btn = document.getElementById('razorpay-btn');
             const orig = btn ? btn.innerHTML : '';
-            const total = calculateCartTotal();
+            const total = calculateGrandTotal();
             if (total <= 0 || !btn) return;
 
             const options = {
@@ -1938,7 +2109,7 @@
             const orderId = 'HKH' + Date.now().toString().slice(-3) + Math.floor(100 + Math.random() * 900);
             const d = new Date();
             d.setDate(d.getDate() + 7);
-            const totalPaid = calculateCartTotal();
+            const totalPaid = calculateGrandTotal();
 
             const saved = await saveOrder(orderId, totalPaid);
             if (!saved) {
