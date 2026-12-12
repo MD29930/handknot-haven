@@ -1247,7 +1247,7 @@
         function calculateGrandTotal() {
             const subtotal = calculateCartTotal();
             if (subtotal === 0) return 0;
-            return subtotal > FREE_SHIPPING_THRESHOLD ? subtotal : subtotal + currentDeliveryCharge;
+            return subtotal >= FREE_SHIPPING_THRESHOLD ? subtotal : subtotal + currentDeliveryCharge;
         }
 
         const productGrid = document.getElementById('product-grid');
@@ -1965,7 +1965,7 @@
                 });
             }
             const subtotal = calculateCartTotal();
-            const isFreeShipping = subtotal > FREE_SHIPPING_THRESHOLD;
+            const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
 
             const freeMsg = document.getElementById('cart-free-shipping-msg');
             const estimatorCard = document.getElementById('cart-shipping-estimator');
@@ -1989,7 +1989,7 @@
             } else {
                 if (freeMsg) freeMsg.classList.add('hidden');
                 if (estimatorCard) estimatorCard.classList.remove('hidden');
-                const remaining = (FREE_SHIPPING_THRESHOLD + 1) - subtotal;
+                const remaining = FREE_SHIPPING_THRESHOLD - subtotal;
                 if (nudgeEl) nudgeEl.innerHTML = `Add <strong class="text-white">₹${remaining.toFixed(0)}</strong> more for <strong class="text-emerald-400">FREE</strong> delivery!`;
                 if (shippingDisplayEl) {
                     shippingDisplayEl.textContent = verifiedPincode ? `₹${currentDeliveryCharge.toFixed(2)}` : 'Enter PIN';
@@ -2020,7 +2020,7 @@
             const pincode = document.getElementById('cust-pincode').value.trim();
           const subtotal = calculateCartTotal();
 
-          if (subtotal <= FREE_SHIPPING_THRESHOLD) {
+          if (subtotal < FREE_SHIPPING_THRESHOLD) {
               const estimate = estimateSpeedPostCharge(pincode);
               if (!estimate) {
                   showToast('Please enter a valid 6-digit delivery PIN code.');
@@ -2037,7 +2037,7 @@
 
           const shippingTag = document.getElementById('payment-shipping-tag');
           if (shippingTag) {
-              if (subtotal > FREE_SHIPPING_THRESHOLD) {
+              if (subtotal >= FREE_SHIPPING_THRESHOLD) {
                   shippingTag.innerHTML = `<i class="fa-solid fa-tag"></i> Includes FREE Speed Post Delivery`;
                   shippingTag.className = 'text-xs font-semibold text-emerald-400 mt-1 mb-2';
               } else {
